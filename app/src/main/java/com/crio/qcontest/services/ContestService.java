@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.Collectors;
-
+import javax.management.RuntimeErrorException;
 import com.crio.qcontest.entities.Contest;
 import com.crio.qcontest.entities.Contestant;
 import com.crio.qcontest.entities.DifficultyLevel;
@@ -40,8 +40,32 @@ public class ContestService{
      * @throws RuntimeException if user is not found or requested questions cannot be fulfilled.
      */
     public Contest createContest(String name, DifficultyLevel level, Long userId, Integer numOfQuestions) {
-        return null;
+        
+        //first get the userId who want to create the contest. orElse(null) sets the value to null if user not found of the given id
+        User creator=userRepository.findById(userId).orElse(null);
+        if(creator==null){
+            throw new RuntimeException("User with an id: "+userId + " not found!");
+        }
 
+        //now filtering out the questions of given difficult levels
+        List<Question> availableQuestions=questionRepository.findByDifficultyLevel(level);
+
+        //now check wheter the questions are enough for the contest or not . the numofquestion parameter sets the no.of questions in a contest
+        if(availableQuestions.size()<numOfQuestions){
+            throw new RuntimeException("Requested number of questions: "+ numOfQuestions+ " cannot be fulfilled!");
+        }
+        
+        //now if the the noofquestions value is set to less than the size of available questions then we have to filter some questions out
+        //this sublist method will filter out the questions . ie if total questions needed is 5 and no.of available question is 7,
+        //then this sublist method will take the first 5 questions only.
+        List<Question> questions=availableQuestions.subList(0, numOfQuestions);
+
+        //now we can create the contest as we have userId and list of questions which we got with the help of no.ofQuestions.
+         Contest newContest=new Contest(name,level,creator,questions);
+
+         //save the question in repository and return the contest
+         Contest contest=contestRepository.save(newContest);
+         return contest;
     }
 
     // https://www.codespeedy.com/how-to-randomly-select-items-from-a-list-in-java/
@@ -66,7 +90,11 @@ public class ContestService{
      * @return List of contests filtered by difficulty level.
      */
     public List<Contest> listContests(DifficultyLevel level) {
-        return Collections.emptyList();
+       
+       if(level==null){
+        return contestRepository.findAll();
+       }
+       return contestRepository.findByDifficultyLevel(level);
     }
 
     /**
@@ -77,7 +105,25 @@ public class ContestService{
      * @throws RuntimeException if contest or user is not found.
      */
     public Contestant attendContest(Long contestId, Long userId) {
-        return null;
+        //here fetch the contest with the help of contestId. first contest is fetched and validated
+        //because if first user is created and validated the test case for no contest id will fail 
+        //because it will return the contestant instanse with userId as it is not null.
+        Contest contest=contestRepository.findById(contestId).orElse(null);
+        if(contest==null){
+            throw new RuntimeException("Contest with an id " + contestId + " not found!");
+        }
+
+        //here fetch the user with the help of user Id.
+        User user=userRepository.findById(userId).orElse(null);
+        if(user==null){
+            throw new RuntimeException("User with an id " + userId + " not found!");
+        }
+
+        //create contestant object , save in repository and return it.
+        Contestant newContestant=new Contestant(user, contest);
+        Contestant contestant=contestantRepository.save(newContestant);
+
+        return contestant;
     }
 
     /**
@@ -88,7 +134,16 @@ public class ContestService{
      * @throws RuntimeException if contestant is not found.
      */
     public Boolean withdrawContest(Long contestId, Long userId) {
-        return null;
+        //check whether the user is present or notin the contestant repository."!" is used because if no user found then throw exception
+        if(!contestantRepository.exists(contestId, userId)){
+            throw new RuntimeException("Contestant not found!");
+        }
+
+        //delete the contestant
+        contestantRepository.deleteById(contestId, userId);
+
+        //again check whether the contestant exists or not after deleting the contestant. "!" is used because it will give false which will be converted to true.
+        return !contestantRepository.exists(contestId, userId);
     }
 
     /**
@@ -134,6 +189,18 @@ public class ContestService{
      * @throws RuntimeException if contest is not found.
      */
     public List<Contestant> contestHistory(Long contestId) {
-        return Collections.emptyList();
+        //use the contestId to fetch the contest first from contest repository and validate it.
+        Contest contestOccur=contestRepository.findById(contestId).orElse(null);
+
+        if(contestOccur==null){
+            throw new RuntimeException("Contest with an id "+ contestId +" not found!");
+        }
+
+        //here we use the contestId to fetch the list of contestant from contestantRepository.
+        List<Contestant> contestants=contestantRepository.findByContestId(contestId);
+
+        //here we sorted the contestants on the basis of descending order of of score using a comparator and after sorting we returned the list.
+        contestants.sort((c1,c2) -> Integer.compare(c2.getTotalScore(), c1.getTotalScore()));
+        return contestants;
     }  
 }
