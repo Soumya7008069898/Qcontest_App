@@ -134,7 +134,7 @@ public class ContestService{
      * @throws RuntimeException if contestant is not found.
      */
     public Boolean withdrawContest(Long contestId, Long userId) {
-        //check whether the user is present or notin the contestant repository."!" is used because if no user found then throw exception
+        //check whether the user is present or not in the contestant repository."!" is used because if no user found then throw exception
         if(!contestantRepository.exists(contestId, userId)){
             throw new RuntimeException("Contestant not found!");
         }
